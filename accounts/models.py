@@ -1,6 +1,7 @@
 import uuid
 
-from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin
 from django.core.validators import MinLengthValidator
 from django.db import models
 
@@ -78,7 +79,7 @@ class RolePermission(models.Model):
     create_at = models.DateTimeField("创建时间", auto_now_add=True)
 
     class Meta:
-        tb_model = "permission"
+        db_table = "role_permission"
         verbose_name = "角色-权限关联"
         verbose_name_plural = "角色-权限关联"
         unique_together = (("role", "permission"),)
@@ -87,7 +88,35 @@ class RolePermission(models.Model):
         return f"{self.role.code} - {self.permission.code}"
 
 
-class User(AbstractBaseUser):
+class UserManager(BaseUserManager):
+    def create_user(self, username, email, password=None, **extra_fields):
+        if not username:
+            raise ValueError("用户名不能为空")
+        if not email:
+            raise ValueError("邮箱不能为空")
+
+        user = self.model(
+            username=username,
+            email=self.normalize_email(email),
+            **extra_fields,
+        )
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, username, email, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+
+        if extra_fields.get("is_staff") is not True:
+            raise ValueError("超级用户必须设置 is_staff=True")
+        if extra_fields.get("is_superuser") is not True:
+            raise ValueError("超级用户必须设置 is_superuser=True")
+
+        return self.create_user(username, email, password, **extra_fields)
+
+
+class User(AbstractBaseUser, PermissionsMixin):
     """用户"""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -103,6 +132,10 @@ class User(AbstractBaseUser):
     is_staff = models.BooleanField("是否为工作人员", default=False)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    USERNAME_FIELD = "username"  # Django 用哪个字段做登录
+    REQUIRED_FIELDS = ["email"]  # createsuperuser 时会额外提示输入
+    objects = UserManager()  # 把管理器绑定到 User
 
     class Meta:
         db_table = "user"
