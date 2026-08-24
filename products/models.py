@@ -36,6 +36,7 @@ class Product(models.Model):
     product_line = models.ForeignKey(
         ProductLine,
         on_delete=models.SET_NULL,
+        null=True,
         blank=True,
         related_name="products",
         verbose_name="所属产品线",

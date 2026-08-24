@@ -6,6 +6,9 @@ from django.db import models
 
 
 class Requirements(models.Model):
+    # 需求父子层级上限（对齐禅道：系统可配置，默认 3 级）
+    MAX_DEPTH = 3
+
     class Status(models.TextChoices):
         DRAFT = "draft", "草稿"
         PENDING_REVIEW = "pending_review", "待评审"
@@ -78,7 +81,7 @@ class Requirements(models.Model):
 
         if self.product_id and self.module_id:
             if self.module.product_id != self.product_id:
-                raise ValidationError({"module": "模块必须属于同一产品"})
+                raise ValidationError({"module": "需求必须属于同一产品"})
 
         if self.parent_id:
             if self.parent.product_id != self.product_id:
@@ -87,15 +90,29 @@ class Requirements(models.Model):
             if self.parent_id == self.pk:
                 raise ValidationError({"parent": "需求不能将自己作为父需求"})
 
+            # 防环：沿 parent 向上走，若回到自己则说明形成了环
+            ancestor = self.parent
+            while ancestor:
+                if ancestor.pk == self.pk:
+                    raise ValidationError(
+                        {"parent": "不能将自身或其子孙需求设为父需求"}
+                    )
+                ancestor = ancestor.parent
+
+            # 层级校验：本需求所在层级 = 父链长度 + 1，不得超过 MAX_DEPTH
             depth = 1
-            parent = self.parent
-
-            while parent:
+            node = self.parent
+            while node:
                 depth += 1
-                parent = parent.parent
-
-            if depth > 3:
-                raise ValidationError({"parent": "模块最多支持三级嵌套"})
+                node = node.parent
+            if depth > self.MAX_DEPTH:
+                raise ValidationError(
+                    {
+                        "parent": (
+                            f"超出系统设置的层级范围（最多 {self.MAX_DEPTH} 级），无法保存"
+                        )
+                    }
+                )
 
     def save(self, *args, **kwargs):
         self.full_clean()
