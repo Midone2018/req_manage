@@ -38,6 +38,13 @@ class Role(models.Model):
         db_table = "role"
         verbose_name = "角色"
         verbose_name_plural = "角色"
+        indexes = [
+            models.Index(
+                fields=["scope"],
+                condition=models.Q(is_active=True),
+                name="idx_roles_scope_active",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.name}({self.code})"
@@ -76,7 +83,7 @@ class RolePermission(models.Model):
 
     role = models.ForeignKey("Role", on_delete=models.CASCADE)
     permission = models.ForeignKey("Permission", on_delete=models.CASCADE)
-    create_at = models.DateTimeField("创建时间", auto_now_add=True)
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
     class Meta:
         db_table = "role_permission"
@@ -123,9 +130,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     username = models.CharField(
         "用户名", max_length=30, unique=True, validators=[MinLengthValidator(3)]
     )
-    email = models.EmailField(
-        "邮箱", max_length=255, unique=True, validators=[MinLengthValidator(3)]
-    )
+    email = models.EmailField("邮箱", max_length=255, unique=True)
     full_name = models.CharField("全称", max_length=50, blank=True)
     avatar_url = models.URLField("图片地址", max_length=500, blank=True)
     is_active = models.BooleanField("是否启用", default=True)
@@ -150,12 +155,8 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         if self.full_name:
-            return f"{self.full_name}（{self.username}）"
+            return f"{self.full_name}({self.username})"
         return self.username
-
-
-import uuid
-from django.db import models
 
 
 class UserGlobalRoles(models.Model):
@@ -180,7 +181,6 @@ class UserGlobalRoles(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        db_column="created_by",
         verbose_name="创建人",
         related_name="created_global_roles",
     )

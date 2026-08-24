@@ -2,7 +2,7 @@ import uuid
 
 from django.core.validators import MinLengthValidator
 from django.db import models
-from itertools import product
+from django.core.exceptions import ValidationError
 
 
 class ProductLine(models.Model):
@@ -36,7 +36,6 @@ class Product(models.Model):
     product_line = models.ForeignKey(
         ProductLine,
         on_delete=models.SET_NULL,
-        null=True,
         blank=True,
         related_name="products",
         verbose_name="所属产品线",
@@ -87,37 +86,122 @@ class ProductMembers(models.Model):
     """产品成员"""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    product_id = models.ForeignKey(
+    product = models.ForeignKey(
         Product,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+        on_delete=models.CASCADE,
         related_name="product_members",
         verbose_name="产品ID",
     )
-    owner = models.ForeignKey(
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.CASCADE,
+        related_name="product_memberships",
+        verbose_name="成员用户名",
+    )
+    created_by = models.ForeignKey(
         "accounts.User",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="owner_members",
-        verbose_name="成员用户名",
+        related_name="created_product_members",
+        verbose_name="创建人",
     )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="创建时间")
+    role = models.ForeignKey(
+        "accounts.Role",
+        on_delete=models.RESTRICT,
+    )
+
+    class Meta:
+        db_table = "product_members"
+        verbose_name = "产品成员"
+        verbose_name_plural = "产品成员"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "user"],
+                name="unique_product_member",
+            )
+        ]
+
+        indexes = [
+            models.Index(fields=["user"], name="idx_product_members_user"),
+            models.Index(fields=["product"], name="idx_product_members_product"),
+            models.Index(fields=["role"], name="idx_product_members_role"),
+        ]
 
 
 class ProductModule(models.Model):
+    """产品模块(树形结构)"""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
     product = models.ForeignKey(
-        Product,
+        "products.Product",
         on_delete=models.CASCADE,
         related_name="modules",
         verbose_name="所属产品",
     )
     parent = models.ForeignKey(
         "self",
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name="submodules",
         verbose_name="子模块",
     )
-    name = models.CharField(max_length=50, verbose_name="模块名称")
+    name = models.CharField(max_length=20, verbose_name="模块名称")
+
+    owner = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="owned_modules",
+        verbose_name="负责人",
+    )
+
+    sort_order = models.IntegerField(
+        default=0, verbose_name="排序", help_text="越小越靠前"
+    )
+    is_default = models.BooleanField(default=False, verbose_name="是否默认模块")
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name="删除时间")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="创建时间")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="更新时间")
+
+    class Meta:
+        db_table = "product_modules"
+        verbose_name = "产品模块"
+        verbose_name_plural = "产品模块"
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "parent", "name"],
+                name="uq_product_modules_sibling",
+            ),
+        ]
+
+        indexes = [
+            models.Index(
+                fields=["product"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="idx_product_modules_product",
+            ),
+            models.Index(
+                fields=["parent"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="idx_product_modules_parent",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.parent_id:
+            # 检测是否会形成环
+            current = self.parent
+            while current:
+                if current.id == self.id:
+                    raise ValidationError({"parent": "不能将自己或其子孙设为父模块"})
+                current = current.parent
+
+    def __str__(self):
+        return self.name
