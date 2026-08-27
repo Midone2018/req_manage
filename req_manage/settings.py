@@ -163,6 +163,9 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
 }
 
+# 需求父子层级上限，默认 3 级
+REQUIREMENT_MAX_DEPTH = config("REQUIREMENT_MAX_DEPTH", default=3, cast=int)
+
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",

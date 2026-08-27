@@ -196,13 +196,26 @@ class ProductModule(models.Model):
 
     def clean(self):
         super().clean()
+
+        if self.parent_id is not None and self.parent_id == self.pk:
+            raise ValidationError({"parent": "不能将自己设为父模块"})
+
         if self.parent_id:
-            # 检测是否会形成环
+            if self.parent.product_id != self.product_id:
+                raise ValidationError({"parent": "父模块必须属于同一产品"})
+
+            visited = set()
             current = self.parent
             while current:
-                if current.id == self.id:
-                    raise ValidationError({"parent": "不能将自己或其子孙设为父模块"})
+                if current.pk in visited:
+                    raise ValidationError({"parent": "模块层级中已存在循环"})
+                visited.add(current.pk)
+
                 current = current.parent
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name

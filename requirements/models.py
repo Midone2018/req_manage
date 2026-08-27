@@ -1,13 +1,16 @@
 import uuid
+from django.conf import settings
 
-from django.core.validators import MinLengthValidator
+from django.core.validators import MaxLengthValidator, MinLengthValidator
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 
 
 class Requirements(models.Model):
-    # 需求父子层级上限（对齐禅道：系统可配置，默认 3 级）
-    MAX_DEPTH = 3
+    class RequirementType(models.TextChoices):
+        RD = "rd", "研发需求"
+        USER = "user", "用户需求"
+        BUSINESS = "business", "业务需求"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "草稿"
@@ -23,23 +26,49 @@ class Requirements(models.Model):
         P2 = "P2", "P2 中"
         P3 = "P3", "P3 低"
 
+    class Source(models.TextChoices):
+        CUSTOMER = "customer", "客户"
+        INTERNAL = "internal", "内部"
+        PRODUCT = "product", "产品"
+        OPERATION = "operation", "运营"
+        OTHER = "other", "其他"
+
+    class CloseReason(models.TextChoices):
+        IMPLEMENTED = "implemented", "已实现"
+        DUPLICATE = "duplicate", "重复"
+        DEFERRED = "deferred", "延期"
+        ABANDONED = "abandoned", "放弃"
+        MERGED = "merged", "合并"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    serial_no = models.CharField(max_length=20, unique=True)
-    title = models.CharField(max_length=200, validators=[MinLengthValidator(2)])
-    description = models.TextField()
+    serial_no = models.CharField(
+        max_length=32,
+        unique=True,
+        editable=False,
+    )
+    title = models.CharField(
+        max_length=200,
+        validators=[MinLengthValidator(2)],
+    )
+    source = models.CharField(
+        choices=Source.choices, max_length=20, default=Source.INTERNAL, blank=True
+    )
+    close_reason = models.CharField(
+        choices=CloseReason.choices, max_length=20, blank=True
+    )
+    close_note = models.TextField(blank=True)
+    description = models.TextField(validators=[MaxLengthValidator(10000)])
     type = models.CharField(
         max_length=10,
-        choices=[("rd", "研发需求"), ("user", "用户需求"), ("business", "业务需求")],
+        choices=RequirementType.choices,
     )
-    priority = models.CharField(
-        max_length=2, choices=Priority.choices, default=Priority.P2
-    )
+    priority = models.CharField(max_length=2, choices=Priority.choices)
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.DRAFT
     )
     product = models.ForeignKey(
         "products.Product",
-        on_delete=models.PROTECT,
+        on_delete=models.CASCADE,
         verbose_name="所属产品",
         help_text="需求直接归属与产品",
     )
@@ -70,14 +99,15 @@ class Requirements(models.Model):
         blank=True,
         related_name="assigned_requirements",
     )
-    close_reason = models.CharField(max_length=20, blank=True)
-    close_note = models.TextField(blank=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def clean(self):
         super().clean()
+
+        if self.status == self.Status.CLOSED and not self.close_reason:
+            raise ValidationError({"close_reason": "关闭的需求必须提供关闭原因"})
 
         if self.product_id and self.module_id:
             if self.module.product_id != self.product_id:
@@ -91,32 +121,68 @@ class Requirements(models.Model):
                 raise ValidationError({"parent": "需求不能将自己作为父需求"})
 
             # 防环：沿 parent 向上走，若回到自己则说明形成了环
+            visited = set()
             ancestor = self.parent
             while ancestor:
+                if ancestor.pk in visited:
+                    raise ValidationError({"parent": "需求层级中已存在循环"})
+                visited.add(ancestor.pk)
+
                 if ancestor.pk == self.pk:
                     raise ValidationError(
                         {"parent": "不能将自身或其子孙需求设为父需求"}
                     )
                 ancestor = ancestor.parent
 
-            # 层级校验：本需求所在层级 = 父链长度 + 1，不得超过 MAX_DEPTH
+            # 层级校验：本需求所在层级 = 父链长度 + 1，不得超过配置上限
+            max_depth = settings.REQUIREMENT_MAX_DEPTH
             depth = 1
             node = self.parent
             while node:
                 depth += 1
                 node = node.parent
-            if depth > self.MAX_DEPTH:
+            if depth > max_depth:
                 raise ValidationError(
                     {
                         "parent": (
-                            f"超出系统设置的层级范围（最多 {self.MAX_DEPTH} 级），无法保存"
+                            f"超出系统设置的层级范围（最多 {max_depth} 级），无法保存"
                         )
                     }
                 )
 
+    # 需求编号为产品内自增，在 save 时生成
     def save(self, *args, **kwargs):
+        if self._state.adding:
+            if self.serial_no:
+                raise ValidationError(
+                    {"serial_no": "需求编号由系统自动生成，不能手动设置"}
+                )
+
+            self.full_clean(exclude=["serial_no"])
+            with transaction.atomic():
+                self._generate_serial_no()
+                self.full_clean()
+                super().save(*args, **kwargs)
+            return
+
         self.full_clean()
         super().save(*args, **kwargs)
+
+    def _generate_serial_no(self):
+        from products.models import Product
+
+        product = Product.objects.select_for_update().get(pk=self.product_id)
+        sequence, _ = ProductRequirementSequence.objects.get_or_create(
+            product_id=product.pk,
+            defaults={"next_number": 1000},
+        )
+        sequence = ProductRequirementSequence.objects.select_for_update().get(
+            pk=sequence.pk
+        )
+        number = sequence.next_number
+        sequence.next_number = number + 1
+        sequence.save(update_fields=["next_number"])
+        self.serial_no = f"{product.code}-{number}"
 
     class Meta:
         db_table = "requirements"
@@ -130,7 +196,47 @@ class Requirements(models.Model):
             models.Index(
                 fields=["assigned_to"],
                 name="idx_req_assigned",
+                condition=models.Q(
+                    deleted_at__isnull=True,
+                    status__in=[
+                        "draft",
+                        "pending_review",
+                        "reviewed",
+                        "in_progress",
+                    ],
+                ),
+            ),
+            models.Index(
+                fields=["module"],
+                name="idx_requirements_module",
                 condition=models.Q(deleted_at__isnull=True),
             ),
-            models.Index(fields=["parent"], name="idx_product_parent"),
+            models.Index(
+                fields=["parent"],
+                name="idx_requirements_parent",
+                condition=models.Q(parent__isnull=False),
+            ),
+            models.Index(
+                fields=["product", "-created_at"],
+                name="idx_req_product_created",
+                condition=models.Q(deleted_at__isnull=True),
+            ),
+            models.Index(
+                fields=["product", "type"],
+                name="idx_requirements_type",
+                condition=models.Q(deleted_at__isnull=True),
+            ),
         ]
+
+
+class ProductRequirementSequence(models.Model):
+    product = models.OneToOneField(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="requirement_sequence",
+        verbose_name="产品",
+    )
+    next_number = models.PositiveIntegerField(default=1000)
+
+    class Meta:
+        db_table = "product_requirement_sequences"
