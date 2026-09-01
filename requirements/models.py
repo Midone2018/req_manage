@@ -240,3 +240,39 @@ class ProductRequirementSequence(models.Model):
 
     class Meta:
         db_table = "product_requirement_sequences"
+        verbose_name = "项目全局需求编号序列"
+        verbose_name_plural = "项目全局需求编号序列"
+
+    def __str__(self):
+        return (
+            f"ProductRequirementSequence(product={self.product.code}, "
+            f"next_number={self.next_number})"
+        )
+
+
+class RequirementChanges(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    requirement = models.ForeignKey("Requirement", on_delete=models.CASCADE)
+    changed_by = models.ForeignKey(
+        "accounts.User", db_column="changed_by", on_delete=models.PROTECT
+    )
+    field_name = models.CharField(max_length=50)
+    old_value = models.TextField(blank=True)
+    new_value = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "requirement_changes"
+        verbose_name = "需求变更"
+        verbose_name_plural = "需求变更"
+
+        indexes = [
+            models.Index(
+                fields=["requirement", "-created_at"],
+                name="idx_req_changes_requirement",
+            )
+        ]
+
+    def __str__(self):
+        serial = self.requirement.serial_no if self.requirement_id else "N/A"
+        return f"RequirementChanges({serial}, {self.field_name}, {self.old_value} -> {self.new_value})"
