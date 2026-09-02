@@ -106,6 +106,18 @@ class Requirements(models.Model):
     def clean(self):
         super().clean()
 
+        # 标题在产品内唯一（应用层校验，软删除的需求不计入）
+        if self.title and self.product_id:
+            qs = Requirements.objects.filter(
+                product_id=self.product_id,
+                title=self.title,
+                deleted_at__isnull=True,
+            )
+            if self.pk:
+                qs = qs.exclude(pk=self.pk)
+            if qs.exists():
+                raise ValidationError({"title": "该产品下已存在同名需求"})
+
         if self.status == self.Status.CLOSED and not self.close_reason:
             raise ValidationError({"close_reason": "关闭的需求必须提供关闭原因"})
 
@@ -240,8 +252,8 @@ class ProductRequirementSequence(models.Model):
 
     class Meta:
         db_table = "product_requirement_sequences"
-        verbose_name = "项目全局需求编号序列"
-        verbose_name_plural = "项目全局需求编号序列"
+        verbose_name = "产品需求编号序列"
+        verbose_name_plural = "产品需求编号序列"
 
     def __str__(self):
         return (
@@ -252,7 +264,7 @@ class ProductRequirementSequence(models.Model):
 
 class RequirementChanges(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    requirement = models.ForeignKey("Requirement", on_delete=models.CASCADE)
+    requirement = models.ForeignKey("Requirements", on_delete=models.CASCADE)
     changed_by = models.ForeignKey(
         "accounts.User", db_column="changed_by", on_delete=models.PROTECT
     )
@@ -276,3 +288,59 @@ class RequirementChanges(models.Model):
     def __str__(self):
         serial = self.requirement.serial_no if self.requirement_id else "N/A"
         return f"RequirementChanges({serial}, {self.field_name}, {self.old_value} -> {self.new_value})"
+
+
+class Plans(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product = models.ForeignKey("products.Product", on_delete=models.CASCADE)
+    title = models.CharField(max_length=50, validators=[MinLengthValidator(2)])
+    start_date = models.DateField()
+    end_date = models.DateField()
+    description = models.TextField(blank=True, max_length=2000)
+    created_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "plans"
+        verbose_name = "计划"
+        verbose_name_plural = "计划"
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "title"],
+                name="uq_plans_product_title",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(end_date__gt=models.F("start_date")),
+                name="ck_plan_dates",
+            ),
+        ]
+
+        indexes = [models.Index(fields=["product"], name="idx_plans_product")]
+
+    def __str__(self):
+        return f"Plans({self.product.code}, {self.title}, {self.start_date} -> {self.end_date})"
+
+
+class PlanRequirements(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    plan = models.ForeignKey("Plans", on_delete=models.CASCADE)
+    requirement = models.ForeignKey("Requirements", on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "plan_requirements"
+        verbose_name = "计划需求关联"
+        verbose_name_plural = "计划需求关联"
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["plan", "requirement"],
+                name="uq_plan_requirements",
+            )
+        ]
+
+        indexes = [
+            models.Index(fields=["requirement"], name="idx_plan_req_requirement")
+        ]
