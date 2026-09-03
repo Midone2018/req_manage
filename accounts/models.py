@@ -15,7 +15,7 @@ class RoleScope(models.TextChoices):
 class Role(models.Model):
     """角色"""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField("角色编码", max_length=50, unique=True)
     name = models.CharField(
         "角色名称", max_length=50, validators=[MinLengthValidator(2)]
@@ -32,6 +32,7 @@ class Role(models.Model):
         through="RolePermission",
         related_name="roles",
         blank=True,
+        verbose_name="权限",
     )
 
     class Meta:
@@ -53,7 +54,7 @@ class Role(models.Model):
 class Permission(models.Model):
     """权限"""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField("权限编码", max_length=100, unique=True)
     name = models.CharField("权限名称", max_length=100)
     module = models.CharField("所属模块", max_length=50)
@@ -81,8 +82,10 @@ class Permission(models.Model):
 class RolePermission(models.Model):
     """角色-权限关联"""
 
-    role = models.ForeignKey("Role", on_delete=models.CASCADE)
-    permission = models.ForeignKey("Permission", on_delete=models.CASCADE)
+    role = models.ForeignKey("Role", on_delete=models.CASCADE, verbose_name="角色")
+    permission = models.ForeignKey(
+        "Permission", on_delete=models.CASCADE, verbose_name="权限"
+    )
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
     class Meta:
@@ -126,7 +129,7 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     """用户"""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     username = models.CharField(
         "用户名", max_length=30, unique=True, validators=[MinLengthValidator(3)]
     )
@@ -161,7 +164,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 class UserGlobalRoles(models.Model):
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
         "User",
         on_delete=models.CASCADE,

@@ -40,30 +40,36 @@ class Requirements(models.Model):
         ABANDONED = "abandoned", "放弃"
         MERGED = "merged", "合并"
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     serial_no = models.CharField(
+        "需求编号",
         max_length=32,
         unique=True,
         editable=False,
     )
     title = models.CharField(
+        "标题",
         max_length=200,
         validators=[MinLengthValidator(2)],
     )
     source = models.CharField(
+        "来源",
         choices=Source.choices, max_length=20, default=Source.INTERNAL, blank=True
     )
     close_reason = models.CharField(
+        "关闭原因",
         choices=CloseReason.choices, max_length=20, blank=True
     )
-    close_note = models.TextField(blank=True)
-    description = models.TextField(validators=[MaxLengthValidator(10000)])
+    close_note = models.TextField("关闭说明", blank=True)
+    description = models.TextField("描述", validators=[MaxLengthValidator(10000)])
     type = models.CharField(
+        "需求类型",
         max_length=10,
         choices=RequirementType.choices,
     )
-    priority = models.CharField(max_length=2, choices=Priority.choices)
+    priority = models.CharField("优先级", max_length=2, choices=Priority.choices)
     status = models.CharField(
+        "状态",
         max_length=20, choices=Status.choices, default=Status.DRAFT
     )
     product = models.ForeignKey(
@@ -90,7 +96,10 @@ class Requirements(models.Model):
         verbose_name="父需求",
     )
     created_by = models.ForeignKey(
-        "accounts.User", on_delete=models.PROTECT, related_name="created_requirements"
+        "accounts.User",
+        on_delete=models.PROTECT,
+        related_name="created_requirements",
+        verbose_name="创建人",
     )
     assigned_to = models.ForeignKey(
         "accounts.User",
@@ -98,10 +107,11 @@ class Requirements(models.Model):
         null=True,
         blank=True,
         related_name="assigned_requirements",
+        verbose_name="负责人",
     )
-    deleted_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField("删除时间", null=True, blank=True)
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
 
     def clean(self):
         super().clean()
@@ -248,7 +258,7 @@ class ProductRequirementSequence(models.Model):
         related_name="requirement_sequence",
         verbose_name="产品",
     )
-    next_number = models.PositiveIntegerField(default=1000)
+    next_number = models.PositiveIntegerField("下一个编号", default=1000)
 
     class Meta:
         db_table = "product_requirement_sequences"
@@ -263,15 +273,20 @@ class ProductRequirementSequence(models.Model):
 
 
 class RequirementChanges(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    requirement = models.ForeignKey("Requirements", on_delete=models.CASCADE)
-    changed_by = models.ForeignKey(
-        "accounts.User", db_column="changed_by", on_delete=models.PROTECT
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
+    requirement = models.ForeignKey(
+        "Requirements", on_delete=models.CASCADE, verbose_name="需求"
     )
-    field_name = models.CharField(max_length=50)
-    old_value = models.TextField(blank=True)
-    new_value = models.TextField(blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    changed_by = models.ForeignKey(
+        "accounts.User",
+        db_column="changed_by",
+        on_delete=models.PROTECT,
+        verbose_name="变更人",
+    )
+    field_name = models.CharField("字段名称", max_length=50)
+    old_value = models.TextField("旧值", blank=True)
+    new_value = models.TextField("新值", blank=True)
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
     class Meta:
         db_table = "requirement_changes"
@@ -291,15 +306,19 @@ class RequirementChanges(models.Model):
 
 
 class Plans(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    product = models.ForeignKey("products.Product", on_delete=models.CASCADE)
-    title = models.CharField(max_length=50, validators=[MinLengthValidator(2)])
-    start_date = models.DateField()
-    end_date = models.DateField()
-    description = models.TextField(blank=True, max_length=2000)
-    created_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
+    product = models.ForeignKey(
+        "products.Product", on_delete=models.CASCADE, verbose_name="产品"
+    )
+    title = models.CharField("标题", max_length=50, validators=[MinLengthValidator(2)])
+    start_date = models.DateField("开始日期")
+    end_date = models.DateField("结束日期")
+    description = models.TextField("描述", blank=True, max_length=2000)
+    created_by = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, verbose_name="创建人"
+    )
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
 
     class Meta:
         db_table = "plans"
@@ -324,10 +343,12 @@ class Plans(models.Model):
 
 
 class PlanRequirements(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    plan = models.ForeignKey("Plans", on_delete=models.CASCADE)
-    requirement = models.ForeignKey("Requirements", on_delete=models.CASCADE)
-    created_at = models.DateTimeField(auto_now_add=True)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
+    plan = models.ForeignKey("Plans", on_delete=models.CASCADE, verbose_name="计划")
+    requirement = models.ForeignKey(
+        "Requirements", on_delete=models.CASCADE, verbose_name="需求"
+    )
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
     class Meta:
         db_table = "plan_requirements"

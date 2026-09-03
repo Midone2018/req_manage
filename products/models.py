@@ -8,8 +8,8 @@ from django.core.exceptions import ValidationError
 class ProductLine(models.Model):
     """产品线"""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField("名称", max_length=30, unique=True)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField("产品线名称", max_length=30, unique=True)
     sort_order = models.IntegerField("排序", default=0, help_text="越小越靠前")
     deleted_at = models.DateTimeField("删除时间", null=True, blank=True)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
@@ -27,8 +27,8 @@ class ProductLine(models.Model):
 class Product(models.Model):
     """产品"""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    code = models.CharField("产品标识", max_length=10, unique=True)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField("产品编码", max_length=10, unique=True)
     name = models.CharField(
         "产品名称", max_length=50, unique=True, validators=[MinLengthValidator(2)]
     )
@@ -86,18 +86,18 @@ class Product(models.Model):
 class ProductMembers(models.Model):
     """产品成员"""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     product = models.ForeignKey(
         Product,
         on_delete=models.CASCADE,
         related_name="product_members",
-        verbose_name="产品ID",
+        verbose_name="产品",
     )
     user = models.ForeignKey(
         "accounts.User",
         on_delete=models.CASCADE,
         related_name="product_memberships",
-        verbose_name="成员用户名",
+        verbose_name="成员",
     )
     created_by = models.ForeignKey(
         "accounts.User",
@@ -111,6 +111,7 @@ class ProductMembers(models.Model):
     role = models.ForeignKey(
         "accounts.Role",
         on_delete=models.RESTRICT,
+        verbose_name="角色",
     )
 
     class Meta:
@@ -134,7 +135,7 @@ class ProductMembers(models.Model):
 class ProductModule(models.Model):
     """产品模块(树形结构)"""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
 
     product = models.ForeignKey(
         "products.Product",
@@ -148,7 +149,7 @@ class ProductModule(models.Model):
         null=True,
         blank=True,
         related_name="submodules",
-        verbose_name="子模块",
+        verbose_name="父模块",
     )
     name = models.CharField(max_length=20, verbose_name="模块名称")
 
