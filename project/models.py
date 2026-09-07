@@ -2,6 +2,7 @@ import uuid
 
 from django.db import models
 from django.core.validators import MinLengthValidator, RegexValidator,ValidationError
+from django.db.models import Q
 
 # Create your models here.
 
@@ -130,6 +131,12 @@ class ProjectProduct(models.Model):
             models.Index(fields=["product"], name="idx_pp_product"),
         ]
 
+    def delete(self, *args, **kwargs):
+        """不允许删除项目最后一个关联产品"""
+        if self.project.project_products.count() <= 1:
+            raise ValidationError("项目至少需要关联 1 个产品，不能删除最后一个！")
+        super().delete(*args, **kwargs)
+
     def __str__(self):
         return f"{self.project.name} - {self.product.name}"
 
@@ -230,5 +237,46 @@ class Iterations(models.Model):
             models.Index(fields=["status"], name="idx_iterations_status"),
         ]
 
+    def clean(self):
+        super().clean()
+
+        if self.status == Iterations.IterationStatus.ACTIVE:
+            # 查询该项目下是否有其他进行中的迭代
+            query = Iterations.objects.filter(
+                project=self.project, status=Iterations.IterationStatus.ACTIVE
+            )
+            if self.pk:
+                query = query.exclude(pk=self.pk)
+
+            if query.exists():
+                raise ValidationError("一个项目同时只能有一个「进行中」迭代")
+
+        # 1. 跳过没有项目或日期的实例
+        if not self.project_id or not self.start_date or not self.end_date:
+            return
+
+        # 2. 只关心「规划中」和「进行中」的迭代
+        if self.status not in (self.Status.PLANNING, self.Status.ACTIVE):
+            return
+        
+        # 3. 查询该项目下可能与当前迭代冲突的其他迭代
+        conflicting = Iterations.objects.filter(
+            project=self.project,
+            status__in=[self.Status.PLANNING, self.Status.ACTIVE]
+        ).filter(
+            Q(start_date__lt=self.end_date) & Q(end_date__gt=self.start_date)
+        )
+
+        # 4. 如果是编辑已有迭代，需要排除自身
+        if self.pk:
+            conflicting = conflicting.exclude(pk=self.pk)
+
+        if conflicting.exists():
+            raise ValidationError({
+                "迭代时间范围与同一项目下的其他迭代存在重叠，请调整时间范围"
+            })
+
     def __str__(self):
         return f"{self.name}({self.project.name})"
+
+    
