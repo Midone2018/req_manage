@@ -1,13 +1,13 @@
+from django.utils import timezone
 import uuid
 
 from django.db import models
-from django.core.validators import MinLengthValidator, RegexValidator,ValidationError
-from django.db.models import Q
+from django.core.validators import MinLengthValidator, RegexValidator, ValidationError
 
 # Create your models here.
 
 code_validator = RegexValidator(
-    regex=r"^[A-Z]{2,10}", message="项目编码必须为 2-10 位大写字母"
+    regex=r"^[A-Z]{2,10}$", message="项目编码必须为 2-10 位大写字母"
 )
 
 
@@ -29,9 +29,9 @@ class Project(models.Model):
         validators=[code_validator],
     )
     name = models.CharField(
-        "项目名称", max_length=50, validators=[MinLengthValidator(2)]
+        "项目名称", max_length=50, validators=[MinLengthValidator(2)], unique=True
     )
-    description = models.TextField("项目描述", blank=True)
+    description = models.CharField("项目描述", max_length=500, blank=True)
     status = models.CharField(
         "项目状态", choices=ProjectStatus.choices, default=ProjectStatus.PLANNING
     )
@@ -50,7 +50,7 @@ class Project(models.Model):
         verbose_name_plural = "项目"
         constraints = [
             models.CheckConstraint(
-                check=models.Q(start_date__lt=models.F("end_date")),
+                condition=models.Q(start_date__lt=models.F("end_date")),
                 name="ck_project_dates",
             ),
         ]
@@ -73,7 +73,7 @@ class Project(models.Model):
                     raise ValidationError({"code": "项目编码一旦创建，不可修改！"})
             except type(self).DoesNotExist:
                 pass  # 新增时不校验
-    
+
     def save(self, *args, **kwargs):
         # ① 拦截显式 update_fields=['code']
         update_fields = kwargs.get("update_fields")
@@ -82,18 +82,19 @@ class Project(models.Model):
             if "code" in update_fields:
                 raise ValueError("项目编码创建后不可通过 update_fields 修改！")
             kwargs["update_fields"] = update_fields
-    
+
         # ② 兜底：视图直接调 obj.save()（不走表单）时也能拦住
         #    （走表单时 clean 已查过一次，这里最多重复一次查询，可接受）
         if self.pk:
             original = type(self).objects.only("code").filter(pk=self.pk).first()
             if original and original.code != self.code:
                 raise ValueError("项目编码创建后不可修改！")
-    
+
         super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name}({self.code})"
+
 
 class ProjectProduct(models.Model):
     """项目-产品关联"""
@@ -127,7 +128,7 @@ class ProjectProduct(models.Model):
         ]
 
         indexes = [
-            models.Index(fields=["project"], name="idx_pp_project "),
+            models.Index(fields=["project"], name="idx_pp_project"),
             models.Index(fields=["product"], name="idx_pp_product"),
         ]
 
@@ -140,9 +141,11 @@ class ProjectProduct(models.Model):
     def __str__(self):
         return f"{self.project.name} - {self.product.name}"
 
+
 class ProjectMember(models.Model):
-    '''项目成员'''
-    id = models.UUIDField("主键",primary_key = True,default = uuid.uuid4,editable = False)
+    """项目成员"""
+
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(
         "Project",
         on_delete=models.CASCADE,
@@ -183,7 +186,7 @@ class ProjectMember(models.Model):
         ]
 
         indexes = [
-            models.Index(fields=["project"], name="idx_project_members_project "),
+            models.Index(fields=["project"], name="idx_project_members_project"),
             models.Index(fields=["user"], name="idx_project_members_user"),
             models.Index(fields=["role"], name="idx_project_members_role"),
         ]
@@ -193,7 +196,8 @@ class ProjectMember(models.Model):
 
 
 class Iterations(models.Model):
-    '''迭代模型'''
+    """迭代模型"""
+
     class IterationStatus(models.TextChoices):
         PLANNING = "planning", "规划中"
         ACTIVE = "active", "进行中"
@@ -207,7 +211,9 @@ class Iterations(models.Model):
         related_name="iterations",
         verbose_name="项目",
     )
-    name = models.CharField("迭代名称", max_length=50, validators=[MinLengthValidator(2)])
+    name = models.CharField(
+        "迭代名称", max_length=50, validators=[MinLengthValidator(2)]
+    )
     goal = models.TextField("迭代目标", blank=True)
     start_date = models.DateField("开始日期")
     end_date = models.DateField("结束日期")
@@ -223,7 +229,7 @@ class Iterations(models.Model):
         verbose_name_plural = "迭代"
         constraints = [
             models.CheckConstraint(
-                check=models.Q(start_date__lt=models.F("end_date")),
+                condition=models.Q(start_date__lt=models.F("end_date")),
                 name="ck_iteration_dates",
             ),
             models.UniqueConstraint(
@@ -234,7 +240,7 @@ class Iterations(models.Model):
 
         indexes = [
             models.Index(fields=["project"], name="idx_iterations_project"),
-            models.Index(fields=["status"], name="idx_iterations_status"),
+            models.Index(fields=["project", "status"], name="idx_iterations_status"),
         ]
 
     def clean(self):
@@ -256,27 +262,259 @@ class Iterations(models.Model):
             return
 
         # 2. 只关心「规划中」和「进行中」的迭代
-        if self.status not in (self.Status.PLANNING, self.Status.ACTIVE):
+        if self.status not in (
+            self.IterationStatus.PLANNING,
+            self.IterationStatus.ACTIVE,
+        ):
             return
-        
+
         # 3. 查询该项目下可能与当前迭代冲突的其他迭代
         conflicting = Iterations.objects.filter(
             project=self.project,
-            status__in=[self.Status.PLANNING, self.Status.ACTIVE]
-        ).filter(
-            Q(start_date__lt=self.end_date) & Q(end_date__gt=self.start_date)
-        )
+            status__in=[self.IterationStatus.PLANNING, self.IterationStatus.ACTIVE],
+        ).filter(models.Q(start_date__lt=self.end_date) & models.Q(end_date__gt=self.start_date))
 
         # 4. 如果是编辑已有迭代，需要排除自身
         if self.pk:
             conflicting = conflicting.exclude(pk=self.pk)
 
         if conflicting.exists():
-            raise ValidationError({
-                "迭代时间范围与同一项目下的其他迭代存在重叠，请调整时间范围"
-            })
+            raise ValidationError(
+                {"迭代时间范围与同一项目下的其他迭代存在重叠，请调整时间范围"}
+            )
 
     def __str__(self):
         return f"{self.name}({self.project.name})"
 
-    
+
+class ProjectRequirements(models.Model):
+    """项目-需求关联"""
+
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
+    requirement = models.OneToOneField(
+        "requirements.Requirements",
+        on_delete=models.CASCADE,
+        related_name="requirement_projects",
+        verbose_name="需求",
+    )
+    iteration = models.ForeignKey(
+        "Iterations",
+        on_delete=models.SET_NULL,
+        related_name="iteration_requirements",
+        null=True,
+        blank=True,
+        verbose_name="迭代",
+    )
+    project = models.ForeignKey(
+        "Project",
+        on_delete=models.CASCADE,
+        related_name="project_requirements",
+        verbose_name="项目",
+    )
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+
+    class Meta:
+        db_table = "project_requirements"
+        verbose_name = "项目-需求关联"
+        verbose_name_plural = "项目-需求关联"
+
+        indexes = [
+            models.Index(fields=["project"], name="idx_pr_project"),
+            models.Index(fields=["iteration"], name="idx_pr_iteration"),
+        ]
+
+    def __str__(self):
+        """展示格式：项目名称 | 需求编号 标题 | 迭代名称"""
+        iteration = self.iteration.name if self.iteration else "未分配迭代"
+        return (
+            f"{self.project.name} | "
+            f"{self.requirement.serial_no} {self.requirement.title} | "
+            f"{iteration}"
+        )
+
+
+class Tasks(models.Model):
+    """任务"""
+
+    class TaskPriority(models.TextChoices):
+        P0 = "P0", "P0 紧急"
+        P1 = "P1", "P1 高"
+        P2 = "P2", "P2 中"
+        P3 = "P3", "P3 低"
+
+    class TaskStatus(models.TextChoices):
+        WAIT = "wait", "等待中"
+        DOING = "doing", "进行中"
+        DONE = "done", "已完成"
+        PAUSED = "paused", "已暂停"
+        CANCELLED = "cancelled", "已取消"
+        CLOSED = "closed", "已关闭"
+
+    class TaskType(models.TextChoices):
+        DESIGN = "design", "设计"
+        FRONTEND = "frontend", "前端"
+        BACKEND = "backend", "后端"
+        REQUIREMENT = "requirement", "需求"
+        TESTING = "testing", "测试"
+        RESEARCH = "research", "研究"
+        UI = "ui", "界面"
+        OTHER = "other", "其他"
+
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
+    serial_no = models.CharField("任务编号", max_length=20, unique=True, editable=False)
+    iteration = models.ForeignKey(
+        "Iterations",
+        on_delete=models.CASCADE,
+        related_name="tasks",
+        verbose_name="迭代",
+    )
+    requirement = models.ForeignKey(
+        "requirements.Requirements",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tasks",
+        verbose_name="需求",
+    )
+    title = models.CharField(
+        "任务标题", max_length=200, validators=[MinLengthValidator(5)]
+    )
+    task_type = models.CharField("任务类型", choices=TaskType.choices)
+    priority = models.CharField(
+        "优先级", max_length=2, choices=TaskPriority.choices, default=TaskPriority.P2
+    )
+    status = models.CharField(
+        "任务状态", choices=TaskStatus.choices, default=TaskStatus.WAIT
+    )
+    assigned_to = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_tasks",
+        verbose_name="指派给",
+    )
+    estimate_hours = models.DecimalField("预计工时", max_digits=8, decimal_places=1)
+    consumed_hours = models.DecimalField(
+        "已消耗工时", max_digits=8, decimal_places=1, default=0
+    )
+    remaining_hours = models.DecimalField(
+        "剩余工时", max_digits=8, decimal_places=1, default=0
+    )
+    due_date = models.DateField("截止日期", null=True, blank=True)
+    description = models.TextField("任务描述", blank=True)
+    created_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        related_name="created_tasks",
+        verbose_name="创建人",
+    )
+    finished_at = models.DateTimeField("完成时间", null=True, blank=True)
+    closed_at = models.DateTimeField("关闭时间", null=True, blank=True)
+    closed_reason = models.CharField("关闭原因", max_length=30, blank=True)
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    class Meta:
+        db_table = "tasks"
+        verbose_name = "任务"
+        verbose_name_plural = "任务"
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(estimate_hours__gt=0),
+                name="ck_tasks_estimate",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(consumed_hours__gte=0),
+                name="ck_tasks_consumed_hours_non_negative",
+            ),
+            # 剩余工时不允许为负
+            models.CheckConstraint(
+                condition=models.Q(remaining_hours__gte=0),
+                name="ck_tasks_remaining_hours_non_negative",
+            ),
+        ]
+
+        indexes = [
+            models.Index(fields=["iteration"], name="idx_tasks_iteration"),
+            models.Index(
+                fields=["assigned_to"],
+                name="idx_tasks_assigned",
+                condition=~models.Q(status__in=["done", "closed", "cancelled"]),
+            ),
+            models.Index(
+                fields=["iteration", "status"],
+                name="idx_tasks_status",
+            ),
+            models.Index(
+                fields=["requirement"],
+                name="idx_tasks_requirement",
+                condition=models.Q(requirement__isnull=False),
+            ),
+        ]
+
+    def __str__(self):
+        """展示格式：任务编号 | 任务标题 | 所属迭代 | 状态"""
+        iteration = self.iteration.name if self.iteration else "未分配迭代"
+        return (
+            f"{self.serial_no} | "
+            f"{self.title} | "
+            f"{iteration} | "
+            f"{self.get_status_display()}"
+        )
+
+
+class TaskHours(models.Model):
+    """任务工时记录"""
+
+    id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
+    task = models.ForeignKey(
+        "Tasks", on_delete=models.CASCADE, related_name="task_hours", verbose_name="任务"
+    )
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        related_name="user",
+        verbose_name="用户",
+    )
+    hours = models.DecimalField("本次消耗工时", max_digits=8, decimal_places=1)
+    remaining = models.DecimalField("剩余工时", max_digits=8, decimal_places=1)
+    work_note = models.CharField("工作日志", max_length=500, blank=True)
+    work_date = models.DateField("工作日期", default=timezone.localdate)
+    created_at = models.DateTimeField("创建时间", auto_now_add=True, blank=True)
+
+    class Meta:
+        db_table = "task_hours"
+        verbose_name = "任务工时记录"
+        verbose_name_plural = "任务工时记录"
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(hours__gt=0),
+                name="ck_task_hours_positive",
+            ),
+        ]
+
+        indexes = [
+            models.Index(fields=["task"], name="idx_task_hours_task"),
+            models.Index(
+                fields=["user"],
+                name="idx_task_hours_user",
+            ),
+            models.Index(
+                fields=["work_date"],
+                name="idx_task_hours_date",
+            ),
+        ]
+
+    def __str__(self):
+        """展示格式：用户ID | 用户名 | 本次工时 | 工作日志 | 工作日期"""
+        user_name = self.user.username if self.user else "未知用户"
+        return (
+            f"{self.user_id} | "
+            f"{user_name} | "
+            f"{self.hours} | "
+            f"{self.work_note} | "
+            f"{self.work_date}"
+        )

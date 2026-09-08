@@ -220,3 +220,7 @@ class ProductModule(models.Model):
 
     def __str__(self):
         return self.name
+
+# class Version(models.Model):
+#     """版本"""
+#     id = models.UUIDField()
