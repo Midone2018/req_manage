@@ -24,6 +24,7 @@ class ProjectCreateSerializer(serializers.ModelSerializer):
             "end_date",
             "product_ids",
         ]
+        read_only_fields = ["created_by"]
 
     def create(self, validated_data):
         """项目至少关联 1 个产品"""

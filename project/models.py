@@ -92,6 +92,16 @@ class Project(models.Model):
 
         super().save(*args, **kwargs)
 
+    def delete(self, using = None, keep_parents = False):
+
+        if self.status == self.ProjectStatus.IN_PROGRESS:
+            raise ValidationError("进行中的项目不可删除，请先暂停或完成")
+        if self.deleted_at:
+            return
+
+        self.deleted_at = timezone.now()
+        self.save(update_fields = ["deleted_at"])
+
     def __str__(self):
         return f"{self.name}({self.code})"
 
