@@ -1,8 +1,11 @@
+
 from django.utils import timezone
 import uuid
 
-from django.db import models
+from django.db import models, transaction
 from django.core.validators import MinLengthValidator, RegexValidator, ValidationError
+
+from accounts.models import RoleScope
 
 # Create your models here.
 
@@ -92,7 +95,7 @@ class Project(models.Model):
 
         super().save(*args, **kwargs)
 
-    def delete(self, using = None, keep_parents = False):
+    def delete(self, using=None, keep_parents=False):
 
         if self.status == self.ProjectStatus.IN_PROGRESS:
             raise ValidationError("进行中的项目不可删除，请先暂停或完成")
@@ -100,7 +103,7 @@ class Project(models.Model):
             return
 
         self.deleted_at = timezone.now()
-        self.save(update_fields = ["deleted_at"])
+        self.save(update_fields=["deleted_at"])
 
     def __str__(self):
         return f"{self.name}({self.code})"
@@ -201,6 +204,26 @@ class ProjectMember(models.Model):
             models.Index(fields=["role"], name="idx_project_members_role"),
         ]
 
+    def clean(self):
+        super().clean()
+        # 成员角色必须属于"项目域"
+        if self.role_id and self.role.scope != RoleScope.PROJECT:
+            raise ValidationError({"role": "项目成员只能使用项目域角色！"})
+
+    def delete(self, *args, **kwargs):
+        if self.user_id == self.project.created_by_id:
+            raise ValidationError("不能移除项目的创建者！")
+
+        if self.role.code == "projectAdmin":
+            admin_count = ProjectMember.objects.filter(
+                project=self.project,
+                role__code="projectAdmin",
+            ).count()
+            if admin_count <= 1:
+                raise ValidationError("项目至少需要保留一个项目管理员！")
+
+        super().delete(*args, **kwargs)
+
     def __str__(self):
         return f"{self.project.name} - {self.user.username} - {self.role.name}"
 
@@ -282,7 +305,10 @@ class Iterations(models.Model):
         conflicting = Iterations.objects.filter(
             project=self.project,
             status__in=[self.IterationStatus.PLANNING, self.IterationStatus.ACTIVE],
-        ).filter(models.Q(start_date__lt=self.end_date) & models.Q(end_date__gt=self.start_date))
+        ).filter(
+            models.Q(start_date__lt=self.end_date)
+            & models.Q(end_date__gt=self.start_date)
+        )
 
         # 4. 如果是编辑已有迭代，需要排除自身
         if self.pk:
@@ -301,9 +327,10 @@ class ProjectRequirements(models.Model):
     """项目-需求关联"""
 
     id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
-    requirement = models.OneToOneField(
+    requirement = models.ForeignKey(
         "requirements.Requirements",
         on_delete=models.CASCADE,
+        unique=False,
         related_name="requirement_projects",
         verbose_name="需求",
     )
@@ -424,6 +451,7 @@ class Tasks(models.Model):
     closed_reason = models.CharField("关闭原因", max_length=30, blank=True)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
+    deleted_at = models.DateTimeField("删除时间", null=True, blank=True)
 
     class Meta:
         db_table = "tasks"
@@ -464,6 +492,61 @@ class Tasks(models.Model):
             ),
         ]
 
+    def clean(self):
+        super().clean()
+        if not self.requirement_id or not self.iteration_id:
+            return
+        project = self.iteration.project
+
+        requirement_product_id = self.requirement.product_id
+
+        project_product_ids = project.project_products.values_list(
+            "product_id", flat=True
+        )
+
+        if requirement_product_id not in project_product_ids:
+            raise ValidationError("关联需求必须属于当前项目关联的产品")
+
+    def save(self, *args, **kwargs):
+
+        # 已关闭的任务不可编辑
+        if self.pk:
+            old = type(self).objects.only("status").filter(pk=self.pk).first()
+            if old and old.status == self.TaskStatus.CLOSED:
+                if self.status == self.TaskStatus.CLOSED:
+                    raise ValidationError("已关闭的任务不可编辑，请先重开！")
+
+        # 只新增时生成编号
+        if self._state.adding:
+            if self.serial_no:
+                raise ValidationError(
+                    {"serial_no": "任务编号由系统自动生成，不能手动设置"}
+                )
+
+            with transaction.atomic():
+                self._generate_serial_no()
+                super().save(*args, **kwargs)
+            return
+        super().save(*args, **kwargs)
+
+    def _generate_serial_no(self):
+        # 锁住计数器行，并发安全地取号
+        sequence, _ = TaskSequence.objects.select_for_update.get_or_create(
+            pk=1, default={"next_number": 1000}
+        )
+        number = sequence.next_number
+        sequence.next_number = number + 1
+        sequence.save(update_fields=["next_number"])
+
+        self.serial_no = f"T-{number}"
+
+    def delete(self, *args,**kwargs):
+
+        if self.deleted_at:
+            return
+        self.deleted_at = timezone.now()
+        self.save(update_fields=["deleted_at"])
+
     def __str__(self):
         """展示格式：任务编号 | 任务标题 | 所属迭代 | 状态"""
         iteration = self.iteration.name if self.iteration else "未分配迭代"
@@ -475,12 +558,32 @@ class Tasks(models.Model):
         )
 
 
+class TaskSequence(models.Model):
+    """任务编号全局计数器（设计文档：T-{全局自增}）"""
+
+    id = models.PositiveSmallIntegerField(
+        "主键", primary_key=True, default=1
+    )  # 固定单行
+    next_number = models.PositiveIntegerField("下一个编号", default=1000)  # 起始 1000
+
+    class Meta:
+        db_table = "task_sequences"
+        verbose_name = "任务编号序列"
+        verbose_name_plural = "任务编号序列"
+
+    def __str__(self):
+        return f"TaskSequence(next_number={self.next_number})"
+
+
 class TaskHours(models.Model):
     """任务工时记录"""
 
     id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     task = models.ForeignKey(
-        "Tasks", on_delete=models.CASCADE, related_name="task_hours", verbose_name="任务"
+        "Tasks",
+        on_delete=models.CASCADE,
+        related_name="task_hours",
+        verbose_name="任务",
     )
     user = models.ForeignKey(
         "accounts.User",
@@ -492,6 +595,7 @@ class TaskHours(models.Model):
     remaining = models.DecimalField("剩余工时", max_digits=8, decimal_places=1)
     work_note = models.CharField("工作日志", max_length=500, blank=True)
     work_date = models.DateField("工作日期", default=timezone.localdate)
+    is_void = models.BooleanField("是否作废", default=False)
     created_at = models.DateTimeField("创建时间", auto_now_add=True, blank=True)
 
     class Meta:
@@ -516,7 +620,18 @@ class TaskHours(models.Model):
                 fields=["work_date"],
                 name="idx_task_hours_date",
             ),
+            models.Index(
+                fields=["task"],
+                name="idx_task_hours_active",
+                condition=models.Q(is_void=False),
+            ),
         ]
+
+    def delete(self, *args, **kwargs):
+        if self.is_void:
+            return
+        self.is_void = True
+        self.save(update_fields=["is_void"])
 
     def __str__(self):
         """展示格式：用户ID | 用户名 | 本次工时 | 工作日志 | 工作日期"""
