@@ -2,7 +2,7 @@
 {% block title %}登录 - 需求管理系统{% endblock %}
 {% block content %}
 <div class="container min-vh-100 d-flex align-items-center justify-content-center">
-    <div class="card shadow-sm border-0" style="width: 100%; max-width: 400px;">
+    <div class="card shadow-sm border-0 w-100 auth-card-login">
         <div class="card-body p-4">
             <h3 class="text-center mb-2">需求管理系统</h3>
             <p class="text-center text-muted mb-4">欢迎登录</p>
@@ -13,7 +13,7 @@
             </div>
             {% endif %}
 
-            <form method="post" action="/auth/login">
+            <form method="post" action="{% url 'login' %}">
                 <div class="mb-3">
                     <label for="username" class="form-label">用户名 / 邮箱</label>
                     <input id="username" class="form-control" type="text" name="username" required>
@@ -29,7 +29,7 @@
 
             <div class="text-center mt-3">
                 <span class="text-muted">没有账号？</span>
-                <a href="/auth/register">注册</a>
+                <a href="{% url 'register' %}">注册</a>
             </div>
         </div>
     </div>

@@ -8,7 +8,7 @@
             <h2 class="mb-1">仪表盘</h2>
             <p class="text-muted mb-0">欢迎回来，今天也来处理一点需求吧。</p>
         </div>
-        <a href="/auth/logout" class="btn btn-outline-secondary">退出登录</a>
+        <a href="{% url 'logout' %}" class="btn btn-outline-secondary">退出登录</a>
     </div>
 
     <div class="row g-3 mb-4">
@@ -51,7 +51,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <h5 class="card-title">需求状态分布</h5>
-                    <div style="height: 260px; display:flex; align-items:center; justify-content:center;" class="text-muted">
+                    <div class="chart-placeholder d-flex align-items-center justify-content-center text-muted">
                         这里以后放图表
                     </div>
                 </div>
@@ -63,9 +63,9 @@
                 <div class="card-body">
                     <h5 class="card-title">快捷操作</h5>
                     <div class="d-grid gap-2">
-                        <a href="/requirements/new" class="btn btn-primary">新建需求</a>
-                        <a href="/requirements" class="btn btn-outline-primary">查看列表</a>
-                        <a href="/users" class="btn btn-outline-secondary">用户管理</a>
+                        <a href="{% url 'requirement_create' %}" class="btn btn-primary">新建需求</a>
+                        <a href="{% url 'requirement_list' %}" class="btn btn-outline-primary">查看列表</a>
+                        <a href="{% url 'user_list' %}" class="btn btn-outline-secondary">用户管理</a>
                     </div>
                 </div>
             </div>

@@ -18,9 +18,18 @@ Including another URLconf
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic import RedirectView, TemplateView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("", TemplateView.as_view(template_name="dashboard.html"), name="dashboard"),
+    path("auth/login", TemplateView.as_view(template_name="auth/login.html"), name="login"),
+    path("auth/register", TemplateView.as_view(template_name="auth/register.html"), name="register"),
+    # 以下为占位路由：待对应模块实现后替换为真实视图
+    path("auth/logout", RedirectView.as_view(pattern_name="login"), name="logout"),
+    path("requirements", RedirectView.as_view(pattern_name="dashboard"), name="requirement_list"),
+    path("requirements/new", RedirectView.as_view(pattern_name="dashboard"), name="requirement_create"),
+    path("users", RedirectView.as_view(pattern_name="dashboard"), name="user_list"),
 ]
 
 if settings.DEBUG:

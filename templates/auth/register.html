@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="container min-vh-100 d-flex align-items-center justify-content-center">
-    <div class="card shadow-sm border-0" style="width: 100%; max-width: 480px;">
+    <div class="card shadow-sm border-0 w-100 auth-card-register">
         <div class="card-body p-4">
             <h3 class="text-center mb-2">创建账号</h3>
             <p class="text-center text-muted mb-4">加入需求管理系统</p>
@@ -15,7 +15,7 @@
             </div>
             {% endif %}
 
-            <form method="post" action="/auth/register">
+            <form method="post" action="{% url 'register' %}">
                 <div class="mb-3">
                     <label class="form-label">用户名</label>
                     <input class="form-control" type="text" name="username" required>
@@ -41,7 +41,7 @@
 
             <div class="text-center mt-3">
                 <span class="text-muted">已有账号？</span>
-                <a href="/auth/login">登录</a>
+                <a href="{% url 'login' %}">登录</a>
             </div>
         </div>
     </div>

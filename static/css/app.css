@@ -1,0 +1,15 @@
+.auth-card-login {
+    max-width: 400px;
+}
+
+.auth-card-register {
+    max-width: 480px;
+}
+
+.app-body {
+    background-color: #1183fb;
+}
+
+.chart-placeholder {
+    height: 260px;
+}
