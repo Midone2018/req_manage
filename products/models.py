@@ -1,8 +1,10 @@
+from tabnanny import verbose
 import uuid
 
-from django.core.validators import MinLengthValidator
+from django.core.validators import MinLengthValidator, RegexValidator
 from django.db import models
 from django.core.exceptions import ValidationError
+from django.db.models import constraints, indexes
 
 
 class ProductLine(models.Model):
@@ -220,7 +222,62 @@ class ProductModule(models.Model):
 
     def __str__(self):
         return self.name
+version_validator = RegexValidator(
+    regex=r"^v\d+\.\d+\.\d+\Z",
+    message="版本号须为 v主.次.补丁 格式，如 v2.1.0",
+)
 
-# class Version(models.Model):
-#     """版本"""
-#     id = models.UUIDField()
+class Version(models.Model):
+    """版本"""
+    class VersionStatus(models.TextChoices):
+        PLANNED="planned","已计划"
+        DEVELOPING="developing","开发中"
+        RELEASED="released","已发布"
+        ARCHIVED="archived","已归档"
+
+    id = models.UUIDField("主键",primary_key=True,default=uuid.uuid4,editable=False)
+    product = models.ForeignKey(
+        "Product",
+        on_delete=models.CASCADE,
+        verbose_name="产品id",
+        related_name="versions"
+    )
+    version = models.CharField(
+        "版本号",
+        max_length=20,
+        validators=[version_validator],
+    )
+    status = models.CharField("状态",choices=VersionStatus.choices,default=VersionStatus.PLANNED)
+    release_date = models.DateField("发布日期",blank=True,help_text="创建时不填，发布时填写")
+    notes = models.TextField("发版说明",max_length=5000,blank=True,help_text="Markdown，最多5000字")
+    created_at = models.DateTimeField("创建时间",auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间",auto_now=True)
+
+    class Meta:
+        db_table = "versions"
+        verbose_name = "版本"
+        verbose_name_plural = "版本"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product","version"],
+                name="uq_versions"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(version__regex=r"^v\d+\.\d+\.\d+$"),
+                name = "ck_version_format"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["product","status"],
+                name="idx_versions_product"
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.status == self.VersionStatus.RELEASED and not self.release_date:
+            raise ValidationError({"release_date": "已发布版本必须填写发布日期。"})
+
+    def __str__(self):
+        return self.version
