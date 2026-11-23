@@ -531,8 +531,8 @@ class Tasks(models.Model):
 
     def _generate_serial_no(self):
         # 锁住计数器行，并发安全地取号
-        sequence, _ = TaskSequence.objects.select_for_update.get_or_create(
-            pk=1, default={"next_number": 1000}
+        sequence, _ = TaskSequence.objects.select_for_update().get_or_create(
+                    pk=1, defaults={"next_number": 1000}
         )
         number = sequence.next_number
         sequence.next_number = number + 1

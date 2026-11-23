@@ -45,7 +45,8 @@ INSTALLED_APPS = [
     "requirements",
     "project",
     "bugs",
-    "common"
+    "common",
+    "tests",
 ]
 
 MIDDLEWARE = [
