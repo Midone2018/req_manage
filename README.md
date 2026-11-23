@@ -35,4 +35,10 @@ Codeup 支持两种方式进行代码提交：网页端提交，以及本地 Git
 
 ### 更多
 
-Git 使用教学、高级功能指引等更多说明，参见[Codeup帮助文档](https://help.aliyun.com/document_detail/153402.html)。
+Git 使用教学、高级功能指引等更多说明，参见[Codeup帮助文档]
+
+
+Admin 登录页
+http://127.0.0.1:8000/admin/
+账号：lzt
+密码：Lzt981928.
