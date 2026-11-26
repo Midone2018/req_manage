@@ -42,7 +42,7 @@ class Bugs(models.Model):
         "products.Product",
         on_delete=models.CASCADE,
         verbose_name="所属产品",
-        related_name="product",
+        related_name="bugs",
     )
     module = models.ForeignKey(
         "products.ProductModule",

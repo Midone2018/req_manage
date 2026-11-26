@@ -58,6 +58,7 @@ class Activities(models.Model):
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
     class Meta:
+        db_table = "activities"
         verbose_name = "动态"
         verbose_name_plural = "动态"
         ordering = ["-created_at"]
@@ -86,16 +87,18 @@ class Notification(models.Model):
 
     id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     recipient = models.ForeignKey(
-            "accounts.User",
-            on_delete=models.CASCADE,
-            verbose_name="接收者",
-            related_name="notifications_received",
+        "accounts.User",
+        on_delete=models.CASCADE,
+        verbose_name="接收者",
+        related_name="notifications_received",
     )
     sender = models.ForeignKey(
-            "accounts.User",
-            on_delete=models.CASCADE,
-            verbose_name="发送者",
-            related_name="notifications_sent",
+        "accounts.User",
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        verbose_name="发送者",
+        related_name="notifications_sent",
     )
     category = models.CharField(
         "通知类别", choices=NotificationCategory.choices, max_length=50
@@ -109,6 +112,7 @@ class Notification(models.Model):
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
     class Meta:
+        db_table = "notifications"
         verbose_name = "通知"
         verbose_name_plural = "通知"
         ordering = ["-created_at"]
@@ -121,7 +125,7 @@ class Notification(models.Model):
                 condition=models.Q(is_read=False),
             ),
             models.Index(
-                fields=["recipient", "created_at"], name="idx_notif_recipient_all"
+                fields=["recipient", "-created_at"], name="idx_notif_recipient_all"
             ),
         ]
 
@@ -138,7 +142,7 @@ class NotificationPreferences(models.Model):
         "accounts.User", on_delete=models.CASCADE, verbose_name="用户"
     )
     event_type = models.CharField("事件类型", max_length=50)
-    in_app_notification = models.BooleanField("应用内通知", default=True)
+    in_app_enabled = models.BooleanField("应用内通知", default=True)
     email_enabled = models.BooleanField("邮件通知", default=False)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
@@ -164,9 +168,9 @@ class AuditLogs(models.Model):
 
     id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     table_name = models.CharField("表名", max_length=50)
-    operation = models.CharField("操作类型", max_length=50)
-    record_id = models.UUIDField("记录ID", blank=True, null=True)
-    actor_id = models.ForeignKey(
+    operation = models.CharField("操作类型", max_length=20)
+    record = models.UUIDField("记录ID", blank=True, null=True)
+    actor = models.ForeignKey(
         "accounts.User",
         on_delete=models.SET_NULL,
         verbose_name="操作人",
@@ -191,12 +195,12 @@ class AuditLogs(models.Model):
 
         indexes = [
             models.Index(
-                    fields=["actor_id", "-created_at"], name="idx_audit_logs_actor"
-                ),
-                models.Index(
+                fields=["actor", "-created_at"], name="idx_audit_logs_actor"
+            ),
+            models.Index(
                 fields=["table_name", "-created_at"], name="idx_audit_logs_table"
             ),
-                models.Index(fields=["record_id"], name="idx_audit_logs_record"),
+            models.Index(fields=["record"], name="idx_audit_logs_record"),
             models.Index(
                 fields=["target_type", "-created_at", "target_id"],
                 name="idx_audit_logs_target",
@@ -205,5 +209,8 @@ class AuditLogs(models.Model):
 
     def __str__(self):
         """展示格式: 表名 | 操作类型 | 记录ID | 操作人 | 创建时间"""
-        return f"审计日志: {self.table_name} | {self.operation} | {self.record_id} | {self.actor_id} | {self.created_at}"
+        return (
+            f"审计日志: {self.table_name} | {self.operation} | "
+            f"{self.record} | {self.actor} | {self.created_at}"
+        )
 

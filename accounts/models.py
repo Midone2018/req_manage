@@ -36,7 +36,7 @@ class Role(models.Model):
     )
 
     class Meta:
-        db_table = "role"
+        db_table = "roles"
         verbose_name = "角色"
         verbose_name_plural = "角色"
         indexes = [
@@ -64,7 +64,7 @@ class Permission(models.Model):
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
     class Meta:
-        db_table = "permission"
+        db_table = "permissions"
         verbose_name = "权限"
         verbose_name_plural = "权限"
         ordering = ["module", "name"]
@@ -143,10 +143,10 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     USERNAME_FIELD = "username"  # Django 用哪个字段做登录
     REQUIRED_FIELDS = ["email"]  # createsuperuser 时会额外提示输入
-    objects = UserManager()  # 把管理器绑定到 User
+    objects = UserManager()
 
     class Meta:
-        db_table = "user"
+        db_table = "users"
         verbose_name = "用户"
         verbose_name_plural = "用户"
         constraints = [

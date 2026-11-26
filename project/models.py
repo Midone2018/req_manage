@@ -1,4 +1,3 @@
-
 from django.utils import timezone
 import uuid
 
@@ -588,7 +587,7 @@ class TaskHours(models.Model):
     user = models.ForeignKey(
         "accounts.User",
         on_delete=models.PROTECT,
-        related_name="user",
+        related_name="task_hours",
         verbose_name="用户",
     )
     hours = models.DecimalField("本次消耗工时", max_digits=8, decimal_places=1)

@@ -268,7 +268,7 @@ class TestPlans(models.Model):
         verbose_name_plural = "测试计划"
         constraints = [
             models.CheckConstraint(
-                            condition=models.Q(start_date__lte=models.F("end_date")),
+                            condition=models.Q(start_date__gt=models.F("end_date")),
                 name="check_test_plan_dates",
             )
         ]

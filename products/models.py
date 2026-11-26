@@ -91,7 +91,7 @@ class ProductMembers(models.Model):
     id = models.UUIDField("主键", primary_key=True, default=uuid.uuid4, editable=False)
     product = models.ForeignKey(
         Product,
-        on_delete=models.CASCADE,
+        on_delete=models.RESTRICT,
         related_name="product_members",
         verbose_name="产品",
     )
@@ -248,7 +248,7 @@ class Version(models.Model):
         validators=[version_validator],
     )
     status = models.CharField("状态",choices=VersionStatus.choices,default=VersionStatus.PLANNED)
-    release_date = models.DateField("发布日期",blank=True,help_text="创建时不填，发布时填写")
+    release_date = models.DateField("发布日期",blank=True,null=True,help_text="创建时不填，发布时填写")
     notes = models.TextField("发版说明",max_length=5000,blank=True,help_text="Markdown，最多5000字")
     created_at = models.DateTimeField("创建时间",auto_now_add=True)
     updated_at = models.DateTimeField("更新时间",auto_now=True)

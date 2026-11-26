@@ -5,8 +5,8 @@ from .models import (
     Permission,
     Role,
     RolePermission,
-    User,
     UserGlobalRoles,
+    User,
 )
 
 

@@ -13,10 +13,6 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 
 from decouple import config
-from django.conf import settings
-from django.urls import include, path
-
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Quick-start development settings - unsuitable for production
@@ -96,37 +92,17 @@ DATABASES = {
     }
 }
 
-# Password validation
-# https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
-
-AUTH_PASSWORD_VALIDATORS = [
-    {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
-    },
-    {
-        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
-        "OPTIONS": {
-            "min_length": 8,
-        },
-    },
-    {
-        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
-    },
-    {
-        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
-    },
-    # 新增自定义校验器
-    {
-        "NAME": "accounts.validators.MaxLengthValidator",
-        "OPTIONS": {
-            "max_length": 64,
-        },
-    },
-    {
-        "NAME": "accounts.validators.ComplexityValidator",
-    },
+# Password hashing
+# 需规 UC-AUTH-01 要求使用 Argon2；依赖 argon2-cffi（已安装）
+# 注意：Django 默认是 PBKDF2，必须显式配置 PASSWORD_HASHERS 才会生效
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.ScryptPasswordHasher",
 ]
 
+# Password 
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
